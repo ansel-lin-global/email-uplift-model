@@ -68,3 +68,20 @@ def test_flexible_t_learner_overstates_how_different_customers_are(one_campaign)
     )
     assert metrics.pehe(tau, pred) > metrics.pehe(tau, np.full(len(tau), ate))
     assert metrics.captured_share(tau, pred, 0.1) > 0.3
+
+
+def test_single_split_crowns_a_different_winner_each_time_when_there_is_nothing_to_find(null):
+    """On data where the email does nothing, re-splitting the same customers
+    changes which learner 'wins'; the paired, adjusted comparison finds none."""
+    from email_uplift import evaluation
+
+    df = null[null["campaign"] == "spring_sale"].reset_index(drop=True)
+    names = ["S", "T", "X"]
+    winners = {
+        failure_modes.pick_winner_on_one_split(df, names, synth.FEATURES, "visit", seed=s)
+        for s in range(6)
+    }
+    assert len(winners) >= 2
+    scores = {n: evaluation.oof_scores(df, n, synth.FEATURES, "visit") for n in names}
+    table = evaluation.compare(df["visit"], df["treatment"], scores, reference="T", n_boot=300)
+    assert evaluation.winner(table) is None

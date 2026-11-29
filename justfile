@@ -27,3 +27,7 @@ hooks:
 # Write the synthetic experiments to data/ (one parquet file per scenario)
 data:
     uv run python -m email_uplift.data
+
+# Learner x model size x class weight grid behind ADR 003 (several minutes)
+compare *args:
+    uv run --extra forest python scripts/compare_learners.py {{args}}

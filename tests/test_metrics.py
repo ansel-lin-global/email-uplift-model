@@ -77,3 +77,7 @@ def test_oracle_metrics():
     assert metrics.pehe(tau, tau + 0.2) == pytest.approx(0.2)
     assert metrics.captured_share(tau, tau, k=0.5) == pytest.approx(1.0)
     assert metrics.captured_share(tau, -tau, k=0.5) == pytest.approx(-0.1 / 0.4)
+
+
+def test_captured_share_is_undefined_when_nobody_is_affected():
+    assert np.isnan(metrics.captured_share(np.zeros(10), np.arange(10), k=0.5))
