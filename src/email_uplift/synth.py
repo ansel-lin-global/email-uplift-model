@@ -164,8 +164,12 @@ def make_experiment(
     seed: int = 0,
     campaigns: tuple[Campaign, ...] = DEFAULT_CAMPAIGNS,
     treat_share: float = 0.5,
+    effect_scale: float = 1.0,
 ) -> pd.DataFrame:
-    """One row per customer per campaign, treatment assigned at random."""
+    """One row per customer per campaign, treatment assigned at random.
+
+    ``effect_scale`` multiplies every effect (used by the gate backtest).
+    """
     if scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario {scenario!r}; expected one of {SCENARIOS}")
     rng = np.random.default_rng(seed)
@@ -177,7 +181,7 @@ def make_experiment(
         for outcome in OUTCOMES:
             rate = getattr(camp, f"{outcome}_rate")
             p0 = _baseline(x, outcome, rate)
-            p1 = np.clip(p0 + _raw_effect(scenario, x, outcome, rate, idx), 0.0, 1.0)
+            p1 = np.clip(p0 + effect_scale * _raw_effect(scenario, x, outcome, rate, idx), 0.0, 1.0)
             cols[outcome] = (rng.random(camp.n) < np.where(t == 1, p1, p0)).astype(int)
             cols[true_tau_col(outcome)] = p1 - p0
         frame = pd.concat(

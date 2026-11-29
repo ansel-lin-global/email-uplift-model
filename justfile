@@ -31,3 +31,7 @@ data:
 # Learner x model size x class weight grid behind ADR 003 (several minutes)
 compare *args:
     uv run --extra forest python scripts/compare_learners.py {{args}}
+
+# Gate backtest behind ADR 004 (~30 minutes)
+backtest:
+    uv run --extra forest python scripts/backtest_gate.py

@@ -1,5 +1,7 @@
 """Each test pins down a way a naive approach goes wrong."""
 
+import importlib.util
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -85,3 +87,19 @@ def test_single_split_crowns_a_different_winner_each_time_when_there_is_nothing_
     scores = {n: evaluation.oof_scores(df, n, synth.FEATURES, "visit") for n in names}
     table = evaluation.compare(df["visit"], df["treatment"], scores, reference="T", n_boot=300)
     assert evaluation.winner(table) is None
+
+
+@pytest.mark.skipif(importlib.util.find_spec("econml") is None, reason="needs the forest extra")
+def test_a_hard_stop_on_the_average_effect_would_discard_a_concentrated_effect():
+    """An existence check reproducing one ADR 004 backtest run: the ATE is far
+    from significant, yet the adjusted evaluation finds real heterogeneity."""
+    from email_uplift import evaluation, gate
+
+    camp = (synth.Campaign("backtest", 40_000, visit_rate=0.04, purchase_rate=0.005),)
+    df = synth.make_experiment("heterogeneous", seed=0, campaigns=camp, effect_scale=0.5)
+    assert abs(gate.ate(df["visit"], df["treatment"])["z"]) < gate.Z_SIGNIFICANT
+    scores = {k: evaluation.oof_scores(df, k, synth.FEATURES, "visit") for k in ["S", "CF"]}
+    table = evaluation.compare(df["visit"], df["treatment"], scores, reference="S", n_boot=200)
+    found = evaluation.winner(table)
+    assert found is not None
+    assert metrics.captured_share(df["true_tau_visit"], scores[found], 0.1) > 0.3
