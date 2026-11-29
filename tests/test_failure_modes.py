@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from email_uplift import metrics
+from email_uplift import learners, metrics, synth
+from tests import failure_modes
 
 
 def test_raw_qini_grows_with_sample_size_for_the_same_model(heterogeneous):
@@ -19,3 +20,51 @@ def test_raw_qini_grows_with_sample_size_for_the_same_model(heterogeneous):
     assert q(twice) == pytest.approx(2 * q(df), rel=1e-9)
     assert q(twice, normalize=True) == pytest.approx(q(df, normalize=True), rel=1e-9)
     assert np.isfinite(q(df))
+
+
+FLEXIBLE = {
+    **learners.DEFAULT_PARAMS,
+    "n_estimators": 400,
+    "learning_rate": 0.1,
+    "num_leaves": 63,
+    "min_child_samples": 5,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "reg_lambda": 0.0,
+}
+
+
+@pytest.fixture(scope="module")
+def one_campaign(heterogeneous):
+    return heterogeneous[heterogeneous["campaign"] == "spring_sale"].reset_index(drop=True)
+
+
+def test_in_sample_nuisances_erase_the_dr_correction_term(one_campaign):
+    """Without cross-fitting, flexible arm models memorize y, so the residual
+    term of the DR pseudo-outcome (y - mu) vanishes and DR silently turns into
+    a difference of two overfit models."""
+    X, t, y = one_campaign[synth.FEATURES], one_campaign["treatment"], one_campaign["visit"]
+    t, y = t.to_numpy(), y.to_numpy()
+
+    def mean_abs_residual(mu0, mu1):
+        return np.mean(np.abs(np.where(t == 1, y - mu1, y - mu0)))
+
+    in_sample = mean_abs_residual(*failure_modes.in_sample_arm_models(X, t, y, FLEXIBLE, 0))
+    out_of_fold = mean_abs_residual(*learners.crossfit_arms(X, t, y, FLEXIBLE, 0))
+    assert in_sample < 0.5 * out_of_fold  # measured: ~0.19x on this data (ADR 002)
+
+
+def test_flexible_t_learner_overstates_how_different_customers_are(one_campaign):
+    """A T-learner ranks better than random but its effect estimates are so
+    noisy that predicting the average effect for everyone has lower PEHE."""
+    train = one_campaign
+    test = synth.make_experiment("heterogeneous", seed=1011)
+    test = test[test["campaign"] == "spring_sale"]
+    tau = test["true_tau_visit"].to_numpy()
+    pred = learners.fit_predict("T", train, test, synth.FEATURES, "visit")
+    ate = (
+        train.loc[train.treatment == 1, "visit"].mean()
+        - train.loc[train.treatment == 0, "visit"].mean()
+    )
+    assert metrics.pehe(tau, pred) > metrics.pehe(tau, np.full(len(tau), ate))
+    assert metrics.captured_share(tau, pred, 0.1) > 0.3

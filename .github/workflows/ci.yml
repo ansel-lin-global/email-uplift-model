@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: uv sync --locked
+      - run: uv sync --locked --extra forest
 
       - run: uv run ruff check .
 
