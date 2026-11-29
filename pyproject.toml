@@ -8,9 +8,16 @@ license = { text = "MIT" }
 authors = [{ name = "Ansel" }]
 
 dependencies = [
+    "lightgbm>=4.5",
     "numpy>=2.0",
     "pandas>=2.2",
     "pyarrow>=18",
+    "scikit-learn>=1.5",
+]
+
+[project.optional-dependencies]
+forest = [
+    "econml>=0.15",
 ]
 
 [dependency-groups]

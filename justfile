@@ -4,7 +4,7 @@ default:
     @just --list
 
 sync:
-    uv sync
+    uv sync --extra forest
 
 lint:
     uv run ruff check .
