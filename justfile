@@ -35,3 +35,7 @@ compare *args:
 # Gate backtest behind ADR 004 (~30 minutes)
 backtest:
     uv run --extra forest python scripts/backtest_gate.py
+
+# End-to-end run on the synthetic experiments (gate, evaluate, decide, send list)
+demo *args:
+    uv run python -m email_uplift.demo {{args}}

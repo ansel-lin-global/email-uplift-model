@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from email_uplift import evaluation, learners, synth
 
@@ -65,16 +66,38 @@ def test_intervals_contain_the_estimate_and_widen_with_more_learners():
 
 def test_winner_rules():
     def table(rows, ref="a"):
-        tab = pd.DataFrame(rows, columns=["learner", "qini", "qini_lo", "diff_lo"])
-        tab.attrs["reference"] = ref
+        tab = pd.DataFrame(rows, columns=["learner", "qini", "p_signal", "diff_lo"])
+        tab.attrs.update(reference=ref, signal_level=0.01)
         return tab
 
-    assert evaluation.winner(table([("a", 1, -1, 0), ("b", 2, -0.1, 0.5)])) is None
+    assert evaluation.winner(table([("a", 1, 0.5, 0), ("b", 2, 0.02, 0.5)])) is None
     # b has signal but is not reliably better than the reference: keep the reference
-    assert evaluation.winner(table([("a", 1, 0.1, 0), ("b", 2, 0.2, -0.1)])) == "a"
-    assert evaluation.winner(table([("a", 1, 0.1, 0), ("b", 2, 0.2, 0.1)])) == "b"
+    assert evaluation.winner(table([("a", 1, 0.001, 0), ("b", 2, 0.0001, -0.1)])) == "a"
+    assert evaluation.winner(table([("a", 1, 0.001, 0), ("b", 2, 0.0001, 0.1)])) == "b"
     # reference has no signal, b does
-    assert evaluation.winner(table([("a", 1, -0.1, 0), ("b", 2, 0.2, -0.1)])) == "b"
+    assert evaluation.winner(table([("a", 1, 0.3, 0), ("b", 2, 0.0001, -0.1)])) == "b"
+
+
+def test_permutation_signal_test_is_calibrated_on_sparse_outcomes():
+    """Percentile bootstrap intervals under-cover when positives are rare; the
+    treatment-permutation test must not. Random scores, one learner, nominal 2.5%."""
+    hits = 0
+    for seed in range(60):
+        df = synth.make_experiment("null", seed=seed)
+        df = df[df["campaign"] == "new_launch"]
+        score = np.random.default_rng(seed).random(len(df))
+        tab = evaluation.compare(
+            df["purchase"], df["treatment"], {"a": score}, reference="a", n_boot=50, seed=seed
+        )
+        hits += tab["p_signal"].iloc[0] < 0.025
+    assert hits <= 4  # 2.5% of 60 is 1.5
+
+
+def test_family_size_tightens_the_signal_level():
+    y, t, x = _toy()
+    a = evaluation.compare(y, t, {"x": x}, reference="x", n_boot=50)
+    b = evaluation.compare(y, t, {"x": x}, reference="x", n_boot=50, family_size=6)
+    assert b.attrs["signal_level"] == pytest.approx(a.attrs["signal_level"] / 6)
 
 
 def test_adjusted_intervals_keep_false_winners_rare_on_null_data():

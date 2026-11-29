@@ -5,14 +5,19 @@
                 difference vs a reference learner on the same resamples
 ``winner``      the learner the data supports, or None
 
-All learners are compared on the same customers, so their Qini values are
-correlated; a paired bootstrap (one set of resample indices for every learner)
-keeps that correlation in the difference. With several learners, at least one
-unadjusted 95% interval will often exclude zero by luck, so intervals are
-Bonferroni-adjusted for the number of learners compared.
+Whether a ranking carries any signal is tested against "the email does
+nothing": scores stay fixed, treatment labels are permuted, the permuted Qini
+values give the null distribution, and a normal approximation turns the
+observed Qini into a one-sided p value (``p_signal``). Keeping the scores fixed
+keeps their link to each customer's baseline risk; permuting the scores instead
+breaks it, understates the null variance and lets fitted learners through too
+often. Percentile bootstrap intervals under-cover on sparse outcomes, so they
+are reported but not used for this test (ADR 003).
 """
 
 from __future__ import annotations
+
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -23,6 +28,7 @@ from email_uplift.learners import DEFAULT_PARAMS, fit_predict
 
 N_FOLDS = 5
 N_BOOT = 500
+N_PERM = 200
 ALPHA = 0.05
 
 
@@ -54,8 +60,14 @@ def compare(
     n_boot: int = N_BOOT,
     alpha: float = ALPHA,
     seed: int = 0,
+    family_size: int = 1,
+    n_perm: int = N_PERM,
 ) -> pd.DataFrame:
-    """Per-customer Qini with Bonferroni-adjusted percentile CIs, paired vs ``reference``."""
+    """Per-customer Qini with Bonferroni-adjusted percentile CIs, paired vs ``reference``.
+
+    ``family_size`` is the number of comparisons like this one that share the
+    error budget, e.g. every campaign x outcome decided in one run.
+    """
     y, t = np.asarray(y), np.asarray(t)
     names = list(scores)
     rng = np.random.default_rng(seed)
@@ -66,15 +78,23 @@ def compare(
         for k in names:
             boot[k][b] = metrics.qini_coefficient(y[idx], t[idx], scores[k][idx], normalize=True)
 
-    level = alpha / len(names)  # Bonferroni over the learners compared
+    level = alpha / (len(names) * family_size)  # Bonferroni over every interval in the family
     lo_q, hi_q = 100 * level / 2, 100 * (1 - level / 2)
     rows = []
     for k in names:
         diff = boot[k] - boot[reference]
+        perm = np.array(
+            [
+                metrics.qini_coefficient(y, rng.permutation(t), scores[k], normalize=True)
+                for _ in range(n_perm)
+            ]
+        )
+        z = (point[k] - perm.mean()) / perm.std() if perm.std() > 0 else 0.0
         rows.append(
             {
                 "learner": k,
                 "qini": point[k],
+                "p_signal": 1 - NormalDist().cdf(z),
                 "qini_lo": np.percentile(boot[k], lo_q),
                 "qini_hi": np.percentile(boot[k], hi_q),
                 "diff_vs_ref": point[k] - point[reference],
@@ -84,17 +104,18 @@ def compare(
             }
         )
     table = pd.DataFrame(rows)
-    table.attrs.update(reference=reference, ci_level=1 - level)
+    table.attrs.update(reference=reference, ci_level=1 - level, signal_level=level / 2)
     return table
 
 
 def winner(table: pd.DataFrame) -> str | None:
-    """Best learner whose adjusted Qini CI excludes 0, or None if no learner's does.
+    """Best learner whose ranking beats random at the adjusted one-sided level
+    (``p_signal < signal_level``), or None if none does.
 
     A learner other than the reference only displaces it when its paired
     difference CI also excludes 0; otherwise the reference stays.
     """
-    signal = table[table["qini_lo"] > 0]
+    signal = table[table["p_signal"] < table.attrs["signal_level"]]
     if signal.empty:
         return None
     ref = table.attrs["reference"]

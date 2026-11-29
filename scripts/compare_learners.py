@@ -49,5 +49,5 @@ for outcome in synth.OUTCOMES:
         f"\n### {args.scenario}, {args.campaign}, {outcome} (n={len(df):,}, "
         f"CI level {tab.attrs['ci_level']:.4f}, winner: {evaluation.winner(tab)})\n"
     )
-    cols = ["learner", "qini", "qini_lo", "qini_hi", "diff_lo", "diff_hi", "true_capture_top10"]
+    cols = ["learner", "qini", "p_signal", "qini_lo", "qini_hi", "diff_lo", "true_capture_top10"]
     print(tab[cols].to_markdown(index=False, floatfmt=".5f"))

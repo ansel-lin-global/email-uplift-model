@@ -47,7 +47,7 @@ def _row(z, ate=0.01, inconsistent=False):
     [
         (0.3, True, "target"),  # a concentrated effect can hide in a weak average
         (6.0, True, "target"),
-        (6.0, False, "check_model"),
+        (6.0, False, "send_all"),
         (2.5, False, "send_all"),
         (-2.5, False, "send_none"),
         (1.0, False, "inconclusive"),
@@ -79,3 +79,5 @@ def test_explanations_name_the_action():
     assert "longer window" in gate.explain(_row(0.5), "inconclusive")
     assert "send to none" in gate.explain(_row(-3, ate=-0.01), "send_none")
     assert "do not pool" in gate.explain(_row(5, inconsistent=True), "target")
+    assert "check the features" in gate.explain(_row(5), "send_all")
+    assert "check the features" not in gate.explain(_row(2.5), "send_all")
