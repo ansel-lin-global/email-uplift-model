@@ -103,3 +103,33 @@ def test_a_hard_stop_on_the_average_effect_would_discard_a_concentrated_effect()
     found = evaluation.winner(table)
     assert found is not None
     assert metrics.captured_share(df["true_tau_visit"], scores[found], 0.1) > 0.3
+
+
+def test_one_qini_across_campaigns_rewards_ranking_campaigns_not_customers():
+    """Score = the campaign's average effect. Inside each campaign it is a
+    constant and ranks nobody, yet one Qini over all campaigns looks good."""
+    df = synth.make_experiment("mixed_sign", seed=5)
+    score = df.groupby("campaign", observed=True)["true_tau_visit"].transform("mean").to_numpy()
+    y, t = df["visit"].to_numpy(), df["treatment"].to_numpy()
+    assert metrics.qini_coefficient(y, t, score, normalize=True) > 0.001
+    for _, part in df.assign(score=score).groupby("campaign", observed=True):
+        assert metrics.qini_coefficient(part["visit"], part["treatment"], part["score"]) == 0.0
+
+
+def test_reporting_the_gain_where_the_share_was_chosen_overstates_it(null):
+    """On data with no effect, the best share picked from a noisy curve shows a
+    positive gain on the same customers; the held-out estimate does not."""
+    from email_uplift import policy
+
+    df = null[null["campaign"] == "spring_sale"]
+    y, t = df["visit"].to_numpy(), df["treatment"].to_numpy()
+    in_sample, held_out = [], []
+    for seed in range(20):
+        score = np.random.default_rng(seed).random(len(y))
+        curve = policy.targeting_curve(y, t, score)
+        share = policy.choose_share(curve, cost_per_send=0.0)
+        in_sample.append(curve.set_index("share").loc[share, "incremental"])
+        held_out.append(policy.choose_and_estimate(y, t, score, cost_per_send=0.0, seed=seed)[1])
+    in_sample, held_out = np.array(in_sample), np.array(held_out)
+    assert in_sample.mean() > 3 * in_sample.std() / np.sqrt(20)  # reliably positive: an artefact
+    assert abs(held_out.mean()) < 2 * held_out.std() / np.sqrt(20)  # centred on the truth, 0

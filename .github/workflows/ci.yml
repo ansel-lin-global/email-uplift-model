@@ -29,3 +29,9 @@ jobs:
 
       - name: Write synthetic data without cloud credentials
         run: uv run python -m email_uplift.data
+
+      - name: Demo runs end to end with nothing on stderr
+        run: |
+          uv run python -m email_uplift.demo > demo.out 2> demo.err
+          cat demo.out
+          if [ -s demo.err ]; then cat demo.err; exit 1; fi

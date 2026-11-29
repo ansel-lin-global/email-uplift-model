@@ -12,9 +12,9 @@ observed base rate and arm sizes. It does two jobs:
 2. **The decision after evaluation** (``decide``):
 
    ``target``        evaluation found signal: rank customers (ADR 005 picks the cutoff)
-   ``check_model``   z >= Z_STRONG but no signal: an effect that strong should be
-                     found, so suspect the model or the features before giving up
-   ``send_all``      no signal, ATE significantly positive
+   ``send_all``      no signal, ATE significantly positive. With z >= Z_STRONG the
+                     explanation adds that segments were expected, so the features
+                     are worth a look (or the effect really is uniform)
    ``send_none``     no signal, ATE significantly negative
    ``inconclusive``  no signal, ATE not detectable; the MDE says how far off the
                      test is (longer window, more frequent outcome, larger test)
@@ -76,8 +76,6 @@ def assess(df: pd.DataFrame, outcome: str, by: str = "campaign") -> pd.DataFrame
 def decide(row: pd.Series, has_signal: bool) -> str:
     if has_signal:
         return "target"
-    if row["z"] >= Z_STRONG:
-        return "check_model"
     if row["z"] >= Z_SIGNIFICANT:
         return "send_all"
     if row["z"] <= -Z_SIGNIFICANT:
@@ -93,7 +91,6 @@ def explain(row: pd.Series, decision: str) -> str:
     )
     text = {
         "target": "uplift model found persuadable customers; target them",
-        "check_model": "effect this strong should be modelable; check features and model",
         "send_all": "real effect but no segment stands out; send to all",
         "send_none": "the email hurts and no segment stands out; send to none",
         "inconclusive": (
@@ -101,5 +98,7 @@ def explain(row: pd.Series, decision: str) -> str:
             "Use a longer window, a more frequent outcome, or a larger test"
         ),
     }[decision]
+    if decision == "send_all" and row["z"] >= Z_STRONG:
+        text += " (segments usually show at this strength: check the features, or the effect is uniform)"
     suffix = "; effects flip sign across campaigns, do not pool" if row["inconsistent"] else ""
     return f"{head} -> {text}{suffix}"
