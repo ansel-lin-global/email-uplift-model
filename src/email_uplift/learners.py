@@ -49,7 +49,8 @@ def _clf(X, y, params, seed) -> LGBMClassifier:
 
 
 def _reg(X, y, params, seed, sample_weight=None) -> LGBMRegressor:
-    return LGBMRegressor(**params, random_state=seed).fit(X, y, sample_weight=sample_weight)
+    reg_params = {k: v for k, v in params.items() if k != "class_weight"}  # classifiers only
+    return LGBMRegressor(**reg_params, random_state=seed).fit(X, y, sample_weight=sample_weight)
 
 
 def _p(model: LGBMClassifier, X) -> np.ndarray:

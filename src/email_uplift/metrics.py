@@ -110,9 +110,12 @@ def pehe(true_tau, pred_tau) -> float:
 
 
 def captured_share(true_tau, score, k: float) -> float:
-    """True effect in the top ``k`` share by ``score``, over the best achievable."""
+    """True effect in the top ``k`` share by ``score``, over the best achievable.
+
+    NaN when the best achievable is not positive (e.g. nobody is affected).
+    """
     true_tau = np.asarray(true_tau, float)
     m = max(1, round(k * len(true_tau)))
     picked = true_tau[np.argsort(-np.asarray(score, float), kind="stable")[:m]].sum()
     best = np.sort(true_tau)[::-1][:m].sum()
-    return float(picked / best)
+    return float(picked / best) if best > 0 else float("nan")
