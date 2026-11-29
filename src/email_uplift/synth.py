@@ -36,7 +36,7 @@ NUMERIC_FEATURES = [
     "days_since_last_visit",
     "orders_total",
     "revenue_total",
-    "days_since_last_order",
+    "days_since_order",
     "email_opens_90d",
     "email_clicks_90d",
     "days_since_last_email_open",
@@ -95,7 +95,7 @@ def _features(rng: np.random.Generator, n: int) -> pd.DataFrame:
             "days_since_last_visit": last_visit.round(),
             "orders_total": orders,
             "revenue_total": revenue.round(2),
-            "days_since_last_order": np.round(last_order),
+            "days_since_order": np.round(last_order),
             "email_opens_90d": opens,
             "email_clicks_90d": clicks,
             "days_since_last_email_open": np.round(last_open),
@@ -141,7 +141,7 @@ def _persuadable_weight(x: pd.DataFrame) -> np.ndarray:
 
 
 def _sleeping_dog(x: pd.DataFrame) -> np.ndarray:
-    return ((x["orders_total"] >= 3) & (x["days_since_last_order"] < 30)).to_numpy(dtype=float)
+    return ((x["orders_total"] >= 3) & (x["days_since_order"] < 30)).to_numpy(dtype=float)
 
 
 def _raw_effect(
