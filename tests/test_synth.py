@@ -101,3 +101,13 @@ def test_data_round_trip(tmp_path):
 def test_missing_data_file_points_to_the_fix(tmp_path):
     with pytest.raises(FileNotFoundError, match="just data"):
         data.load("null", data_dir=tmp_path)
+
+
+def test_effect_scale_multiplies_the_effect():
+    base = synth.make_experiment("heterogeneous", seed=2)
+    double = synth.make_experiment("heterogeneous", seed=2, effect_scale=2.0)
+    zero = synth.make_experiment("heterogeneous", seed=2, effect_scale=0.0)
+    pd.testing.assert_frame_equal(base[synth.FEATURES], double[synth.FEATURES])
+    tau = synth.true_tau_col("visit")
+    assert double[tau].mean() == pytest.approx(2 * base[tau].mean(), rel=0.02)  # clipping
+    assert (zero[tau] == 0).all()
